@@ -284,7 +284,6 @@ def context(games, g):
 def main():
     warn = []
     games = schedule(); boxes = boxscores(); preds = load("data/preds.json", {}); print(f"일정 {len(games)}경기, 박스스코어 {len(boxes)}경기")
-    preds = {k: v for k, v in preds.items() if k in {g["id"] for g in games}}
     try: inj, injt = injuries()
     except Exception as e: inj, injt = {}, None; print("부상자 명단 오류:", repr(e))
     if not inj: warn.append("공식 부상자 명단을 읽지 못해 직전 경기 결장자로 추정했습니다.")
@@ -298,21 +297,15 @@ def main():
     if len(M.hist) < MIN_GAMES: warn.append(f"끝난 경기가 {MIN_GAMES}개 미만이라 아직 예측할 수 없습니다.")
     rows = []
     for g in games:
-        soon = NOW - timedelta(hours=14) < g["t"] < NOW + timedelta(hours=48)
         if g["st"] == 1 and NOW < g["t"] < NOW + timedelta(hours=48):
             p = M.predict(g, inj)
             if p: preds[g["id"]] = p                                    # 시작 전까지만 갱신 → 시작 후에는 고정
-        if g["id"] in preds and g["st"] == 3:
-            preds[g["id"]].update(res=[g["hs"], g["as_"]])
-            for k in ("sqH", "sqA", "stH", "stA", "x"): preds[g["id"]].pop(k, None)
-        if soon and (g["st"] < 3 or g["id"] in preds):
+        if g["st"] < 3 and NOW - timedelta(hours=36) < g["t"] < NOW + timedelta(hours=48):
             rows.append(dict(id=g["id"], d=str(g["d"]), t=g["t"].isoformat(), tbd=g["tbd"], h=g["h"], a=g["a"], st=g["st"], hs=g["hs"], as_=g["as_"],
                              neutral=g["neutral"], note=g["note"], p=preds.get(g["id"]), c=context(games, g)))
+    log = extra.record(preds, games, NOW)
     save("data/preds.json", preds)
     if M.unknown: print("명단에서 찾지 못한 선수:", sorted(set(M.unknown)))
-    gm = {g["id"]: g for g in games}
-    log = [dict(d=str(gm[i]["d"]), h=gm[i]["h"], a=gm[i]["a"], m=p["margin"], T=p["total"], r=p["res"]) for i, p in preds.items() if "res" in p and i in gm]
-    log.sort(key=lambda x: x["d"], reverse=True)
     pl = {i: [n, M.team.get(i, ""), round(M.st[i]["m"], 3) if i in M.st else 6,
               round((M.st[i]["gs"]+PRIOR*LEAGUE)/(M.st[i]["tot"]+PRIOR), 5) if i in M.st else R0] for i, n in M.names.items()}
     out = dict(pl=pl, k=dict(line=C_LINE, r0=R0, s=ST_MIN, b=BN_MIN), updated=NOW.isoformat(), injury=injt.isoformat() if injt else None, warn=warn, sd=[SD_MARGIN, SD_TOTAL], games=rows, log=log, n=len(M.hist))

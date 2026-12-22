@@ -216,17 +216,11 @@ def main():
     S = Status(up[0]["s"] if up else M.season); cache = {}
     if not S.now: warn.append("선수단 자료를 받지 못해 부상자 명단(IR)을 반영하지 못했습니다.")
     for g in up: preds[g["id"]] = predict(M, S, g, cache)
-    byid = {g["id"]: g for g in G}; seas = max(g["s"] for g in G if g["st"] == 3); log = []; out = []
-    for i, p in preds.items():
-        g = byid.get(i)
-        if g and g["st"] == 3:
-            p["res"] = [g["hs"], g["as_"]]
-            for k in ("oH", "oA", "x"): p.pop(k, None)
-            if g["s"] == seas: log.append(dict(d=str(g["d"]), h=g["h"], a=g["a"], m=p["margin"], T=p["total"], r=p["res"], us=p.get("us")))
+    out = []; log = extra.record(preds, G, NOW)
     for g in G:
-        if NOW - timedelta(hours=30) < g["t"] < NOW + timedelta(days=8):
+        if g["st"] < 3 and NOW - timedelta(hours=36) < g["t"] < NOW + timedelta(days=8):
             out.append(dict(id=g["id"], d=str(g["d"]), t=g["t"].astimezone(timezone.utc).isoformat(), tbd=False, h=g["h"], a=g["a"], st=g["st"], hs=g["hs"], as_=g["as_"], neutral=g["neutral"], w=g["w"], p=preds.get(g["id"]), c=context(G, g)))
-    save("data/nfl_preds.json", preds); log.sort(key=lambda x: x["d"], reverse=True)
+    save("data/nfl_preds.json", preds)
     js = "window.NFL=" + json.dumps(dict(updated=NOW.isoformat(), warn=warn, sd=[SD_MARGIN, SD_TOTAL], cq=C_QB, games=out, log=log), ensure_ascii=False).replace("</", "<\\/") + ";"
     for p in ("data/nfl_last.js", "site/data_nfl.js"):
         with open(os.path.join(ROOT, p), "w", encoding="utf-8") as f: f.write(js)

@@ -61,3 +61,15 @@ def build(sport, g, hist, cal):
     c = {k: round(D[k]*COEF[sport][k], 2) for k in KEYS[sport]}
     r = lambda o: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in o.items()}
     return dict(H=r(H), A=r(A), c=c), sum(D[k]*COEF[sport][k] for k in KEYS[sport])
+
+def record(preds, games, now, days=7):
+    """끝난 경기의 예측을 짧게 줄여 영구 보관하고, 화면용 지난 경기 목록을 만듦 (시즌이 바뀌어도 지우지 않음)"""
+    by = {g["id"]: g for g in games}
+    for i in list(preds):
+        p, g = preds[i], by.get(i)
+        if g and g["st"] == 3: preds[i] = dict(t=g["t"].isoformat(), h=g["h"], a=g["a"], margin=p["margin"], total=p["total"], us=p.get("us"), res=[g["hs"], g["as_"]])
+        elif not g and "res" not in p: del preds[i]                      # 취소·연기로 일정에서 사라진 경기
+    log = [dict(id=i, t=p["t"], h=p["h"], a=p["a"], m=p["margin"], T=p["total"], r=p["res"]) for i, p in preds.items() if "res" in p]
+    log += [dict(id=g["id"], t=g["t"].isoformat(), h=g["h"], a=g["a"], m=None, T=None, r=[g["hs"], g["as_"]]) for g in games
+            if g["st"] == 3 and g["id"] not in preds and now - timedelta(days=days) < g["t"]]
+    return sorted(log, key=lambda x: (x["t"], x["id"]), reverse=True)

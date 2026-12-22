@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>NBA 승률 예측</title>
+<meta name="robots" content="noindex"><title>NBA·NFL 승률 예측</title>
 <style>
 :root{--bg:#f4f5f2;--card:#fff;--ink:#1b2420;--sub:#5d6963;--line:#dde1dc;--h:#0f6b52;--a:#b4551d;--good:#0f6b52;--soft:#edf0ec;--warn:#fff3d6;--warnink:#6b4a00}
 @media(prefers-color-scheme:dark){:root{--bg:#141917;--card:#1d2421;--ink:#e9eeea;--sub:#a0ada6;--line:#323c37;--h:#4db894;--a:#e58c55;--good:#5cc9a4;--soft:#27302c;--warn:#3d3217;--warnink:#f3d98f}}
@@ -16,26 +16,32 @@ button,select{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid v
 .bar{height:8px;border-radius:4px;background:var(--h);overflow:hidden}.bar i{display:block;height:100%;background:var(--a);border-right:2px solid var(--card)}
 table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}th{color:var(--sub);font-weight:500;text-align:right}td{text-align:right}th:first-child,td:first-child{text-align:left}th,td{padding:6px 4px;border-top:1px solid var(--line)}
 .wrap{overflow-x:auto}.good{color:var(--good);font-weight:700}details{margin-top:10px}summary{cursor:pointer;font-size:15px;color:var(--sub)}h3{font-size:14px;margin:14px 0 4px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:560px){.two{grid-template-columns:1fr;gap:0}.pct{font-size:26px}.t b{font-size:16px}}
-a{color:var(--h)}ul{margin:4px 0;padding-left:18px;font-size:14px}li{margin:3px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:560px){.two{grid-template-columns:1fr;gap:0}.pct{font-size:26px}.t b{font-size:16px}.card{padding:14px 12px}.wrap table{font-size:12px;letter-spacing:-.03em}.wrap th,.wrap td{padding:6px 2px}}
+.tabs{display:flex;gap:8px;margin:12px 0}.tabs button{min-width:84px;font-weight:600}.tabs [aria-selected=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}[hidden]{display:none!important}a{color:var(--h)}ul{margin:4px 0;padding-left:18px;font-size:14px}li{margin:3px 0}
 </style></head><body><main>
-<h1>NBA 승률 예측</h1><div class="sub" id="meta"></div><div id="warn"></div>
+<h1>승률 예측</h1><div class="tabs" role="tablist"><button role="tab" id="tNBA">NBA</button><button role="tab" id="tNFL">NFL</button></div><div class="sub" id="meta"></div><div id="warn"></div>
 <h2>배당 붙여넣기</h2><div class="card"><textarea id="odds" aria-label="배당 입력" placeholder="미네소타 -9.5 승1.8 패1.72&#10;미네소타 223.5 언더 1.7 오버 1.82&#10;&#10;뉴올리언스 승 2.26 패 1.44&#10;+3.5 승1.81 패 1.71"></textarea>
-<div class="row"><button class="p" id="go">비교하기</button><button id="clr">지우기</button><label class="sub">모델 반영 비율 <select id="mix"><option value="0.25">25%</option><option value="0.5" selected>50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label></div><div class="sub" id="msg" role="status" style="margin-top:8px"></div></div>
-<h2>RotoWire 라인업 반영</h2><div class="card"><ol style="margin:0 0 10px;padding-left:20px;font-size:15px"><li><a href="https://www.rotowire.com/basketball/nba-lineups.php" target="_blank" rel="noopener">RotoWire 라인업 페이지</a>를 엽니다.</li><li>전체 선택(Ctrl+A) 후 복사(Ctrl+C)합니다.</li><li>아래 칸에 붙여 넣으면(Ctrl+V) 승률이 바로 다시 계산됩니다.</li></ol>
-<textarea id="rw" aria-label="RotoWire 페이지 텍스트" style="min-height:70px" placeholder="여기에 붙여넣기"></textarea><div class="row"><button id="rwc">반영 취소</button></div><div class="sub" id="rwm" role="status" style="margin-top:8px"></div></div>
+<div class="row"><button class="p" id="go">비교하기</button><button id="clr">지우기</button><label class="sub">모델 반영 비율 <select id="mix"><option value="0.1">10%</option><option value="0.25" selected>25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label></div><div class="sub" id="msg" role="status" style="margin-top:8px"></div></div>
+<section id="rwsec"><h2>RotoWire 라인업 반영</h2><div class="card"><ol style="margin:0 0 10px;padding-left:20px;font-size:15px"><li><a href="https://www.rotowire.com/basketball/nba-lineups.php" target="_blank" rel="noopener">RotoWire 라인업 페이지</a>를 엽니다.</li><li>전체 선택(Ctrl+A) 후 복사(Ctrl+C)합니다.</li><li>아래 칸에 붙여 넣으면(Ctrl+V) 승률이 바로 다시 계산됩니다.</li></ol>
+<textarea id="rw" aria-label="RotoWire 페이지 텍스트" style="min-height:70px" placeholder="여기에 붙여넣기"></textarea><div class="row"><button id="rwc">반영 취소</button></div><div class="sub" id="rwm" role="status" style="margin-top:8px"></div></div></section>
 <h2>경기</h2><div id="games"></div><h2>예측 적중 기록</h2><div class="card" id="log"></div>
 <details class="card"><summary>계산 방법과 한계</summary>
-<p>예상 점수 차 = 시즌 전력(상대 수준과 결장자를 보정하고 최근 경기를 더 크게 반영) + 오늘 뛸 수 있는 선수의 가치 + 홈 이점 1.8점 + 백투백(홈 팀 -1.5점, 원정 팀 -1.9점)입니다.</p>
-<p>출전 확률은 불투명 50%, 결장 유력 15%, 출전 유력 90%로 가정합니다.</p>
+<div id="mNBA"><p>예상 점수 차 = 시즌 전력(상대 수준과 결장자를 보정하고 최근 경기를 더 크게 반영) + 오늘 뛸 수 있는 선수의 가치 + 홈 이점 1.8점 + 백투백(홈 팀 -1.5점, 원정 팀 -1.9점)입니다.</p>
+<p>자료: <a href="https://github.com/sportsdataverse" target="_blank" rel="noopener">SportsDataverse</a>. 경기 기록은 보통 하루 한 번, 한국시간 밤에 갱신됩니다.</p><p>출전 확률은 불투명 50%, 결장 유력 15%, 출전 유력 90%로 가정합니다.</p>
 <p>2022~24년 2,328경기로 검증했을 때 승패 적중률은 65.6%, 점수 차의 평균 오차는 10.4점이었습니다. 검증에는 실제 출전 명단을 썼으므로 경기 전 예측은 이보다 낮을 수 있습니다.</p>
-<p>RotoWire 라인업을 붙여 넣으면 선발·결장을 그 내용으로 바꿔 다시 계산합니다. 선발은 평균보다 오래, 벤치는 조금 짧게 뛴다고 봅니다. 붙여 넣은 내용은 이 브라우저에만 남고, 적중 기록에는 반영 전 예측이 저장됩니다. 합계 점수는 바뀌지 않습니다.</p><p>최근 5경기 흐름과 상대전적은 검증에서 정확도를 높이지 못해 승률에 넣지 않고 참고로만 보여 줍니다.</p>
-<p>‘종합’은 모델 확률과 배당에서 마진을 뺀 시장 확률을 위 비율로 섞은 값입니다. 50%는 가정값이며 수익을 검증한 값이 아닙니다. 과거 배당 자료가 없어 수익성은 검증하지 못했습니다.</p></details>
-</main><script src="data.js"></script><script>
-const KO={ATL:"애틀랜타",BOS:"보스턴",BKN:"브루클린",CHA:"샬럿",CHI:"시카고",CLE:"클리블랜드",DAL:"댈러스",DEN:"덴버",DET:"디트로이트",GSW:"골든스테이트",HOU:"휴스턴",IND:"인디애나",LAC:"LA 클리퍼스",LAL:"LA 레이커스",MEM:"멤피스",MIA:"마이애미",MIL:"밀워키",MIN:"미네소타",NOP:"뉴올리언스",NYK:"뉴욕",OKC:"오클라호마시티",ORL:"올랜도",PHI:"필라델피아",PHX:"피닉스",POR:"포틀랜드",SAC:"새크라멘토",SAS:"샌안토니오",TOR:"토론토",UTA:"유타",WAS:"워싱턴"};
-const AL={ATL:"애틀란타 호크스",BOS:"셀틱스",BKN:"네츠 브룩클린",CHA:"샬롯 샬럿 호네츠",CHI:"불스",CLE:"클블 캐벌리어스 캐벌리어즈",DAL:"달라스 매버릭스",DEN:"너기츠",DET:"피스톤스",GSW:"골스 골든스테이트 워리어스",HOU:"로케츠",IND:"페이서스",LAC:"클리퍼스 LA클리퍼스",LAL:"레이커스 LA레이커스",MEM:"그리즐리스",MIA:"히트",MIL:"벅스",MIN:"팀버울브스 미네",NOP:"뉴올 뉴올리언즈 펠리컨스",NYK:"닉스",OKC:"오클 오클라호마 썬더",ORL:"매직",PHI:"필라 식서스",PHX:"선즈",POR:"블레이저스",SAC:"킹스",SAS:"샌안 스퍼스",TOR:"랩터스",UTA:"재즈",WAS:"위저즈"};
-const NM=Object.keys(KO).flatMap(k=>[KO[k].replace(/ /g,""),...AL[k].split(" "),k].map(n=>[n,k])).sort((a,b)=>b[0].length-a[0].length);
-const D=window.DATA,$=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+<p>올 시즌은 12월 20일까지 357경기에서 62.7%를 맞혔습니다(실제 출전 명단 기준, 시즌 초 제외).</p><p>RotoWire 라인업을 붙여 넣으면 선발·결장을 그 내용으로 바꿔 다시 계산합니다. 선발은 평균보다 오래, 벤치는 조금 짧게 뛴다고 봅니다. 붙여 넣은 내용은 이 브라우저에만 남고, 적중 기록에는 반영 전 예측이 저장됩니다. 합계 점수는 바뀌지 않습니다.</p><p>최근 5경기 흐름과 상대전적은 검증에서 정확도를 높이지 못해 승률에 넣지 않고 참고로만 보여 줍니다.</p>
+</div><div id="mNFL"><p>예상 점수 차 = 팀 전력(상대 수준, 결장자, 쿼터백을 보정하고 최근 경기를 더 크게 반영) + 선발 쿼터백 차이 + 결장자 차이 + 홈 이점 1.8점입니다.</p>
+<p>Questionable은 2024~26년 실제 출전율에 맞춰 64%, Doubtful과 Out은 0%로 계산합니다. 최종 부상자 명단은 보통 경기 이틀 전에 나오므로 그 전에는 지난주 결장자를 이어서 씁니다.</p>
+<p>2022~26년 1,362경기로 검증했을 때 승패 적중률은 65.3%였고, 같은 경기에서 배당은 67.5%였습니다. <b>배당과 다른 쪽을 고른 핸디캡 적중률은 47.2%로, 모델만 믿으면 손해였습니다.</b> 검증에는 실제 출전 명단을 썼습니다.</p>
+<p>휴식일 차이는 정확도를 높이지 못해 뺐습니다. 날씨 예보는 넣지 않았으므로 야외 경기의 합계 점수는 특히 주의하세요. 자료: <a href="https://github.com/nflverse" target="_blank" rel="noopener">nflverse</a> (CC BY 4.0).</p></div>
+<p>‘종합’은 모델 확률과 배당에서 마진을 뺀 시장 확률을 섞은 값입니다. 기본 25%는 NFL 과거 배당에서 오차가 가장 작았던 비율에 가깝습니다. NBA는 과거 배당이 없어 같은 값을 빌려 쓴 가정입니다.</p></details>
+</main><script src="data.js"></script><script src="data_nfl.js"></script><script>
+const KO1={ATL:"애틀랜타",BOS:"보스턴",BKN:"브루클린",CHA:"샬럿",CHI:"시카고",CLE:"클리블랜드",DAL:"댈러스",DEN:"덴버",DET:"디트로이트",GSW:"골든스테이트",HOU:"휴스턴",IND:"인디애나",LAC:"LA 클리퍼스",LAL:"LA 레이커스",MEM:"멤피스",MIA:"마이애미",MIL:"밀워키",MIN:"미네소타",NOP:"뉴올리언스",NYK:"뉴욕",OKC:"오클라호마시티",ORL:"올랜도",PHI:"필라델피아",PHX:"피닉스",POR:"포틀랜드",SAC:"새크라멘토",SAS:"샌안토니오",TOR:"토론토",UTA:"유타",WAS:"워싱턴"};
+const AL1={ATL:"애틀란타 호크스",BOS:"셀틱스",BKN:"네츠 브룩클린",CHA:"샬롯 샬럿 호네츠",CHI:"불스",CLE:"클블 캐벌리어스 캐벌리어즈",DAL:"달라스 매버릭스",DEN:"너기츠",DET:"피스톤스",GSW:"골스 골든스테이트 워리어스",HOU:"로케츠",IND:"페이서스",LAC:"클리퍼스 LA클리퍼스",LAL:"레이커스 LA레이커스",MEM:"그리즐리스",MIA:"히트",MIL:"벅스",MIN:"팀버울브스 미네",NOP:"뉴올 뉴올리언즈 펠리컨스",NYK:"닉스",OKC:"오클 오클라호마 썬더",ORL:"매직",PHI:"필라 식서스",PHX:"선즈",POR:"블레이저스",SAC:"킹스",SAS:"샌안 스퍼스",TOR:"랩터스",UTA:"재즈",WAS:"위저즈"};
+const KO2={ARI:"애리조나",ATL:"애틀랜타",BAL:"볼티모어",BUF:"버펄로",CAR:"캐롤라이나",CHI:"시카고",CIN:"신시내티",CLE:"클리블랜드",DAL:"댈러스",DEN:"덴버",DET:"디트로이트",GB:"그린베이",HOU:"휴스턴",IND:"인디애나폴리스",JAX:"잭슨빌",KC:"캔자스시티",LA:"LA 램스",LAC:"LA 차저스",LV:"라스베이거스",MIA:"마이애미",MIN:"미네소타",NE:"뉴잉글랜드",NO:"뉴올리언스",NYG:"뉴욕 자이언츠",NYJ:"뉴욕 제츠",PHI:"필라델피아",PIT:"피츠버그",SEA:"시애틀",SF:"샌프란시스코",TB:"탬파베이",TEN:"테네시",WAS:"워싱턴"};
+const AL2={ARI:"카디널스",ATL:"애틀란타 팰컨스",BAL:"레이븐스",BUF:"버팔로 빌스",CAR:"팬서스 캐롤",CHI:"베어스",CIN:"벵골스 벵갈스",CLE:"브라운스",DAL:"달라스 카우보이스",DEN:"브롱코스",DET:"라이온스",GB:"패커스",HOU:"텍산스",IND:"인디애나 콜츠",JAX:"재규어스 잭슨빌재규어스",KC:"캔자스 치프스",LA:"램스 로스앤젤레스램스",LAC:"차저스 로스앤젤레스차저스",LV:"라스베가스 레이더스",MIA:"돌핀스",MIN:"바이킹스",NE:"패트리어츠",NO:"세인츠 뉴올리언즈",NYG:"자이언츠 뉴욕G NY자이언츠",NYJ:"제츠 뉴욕J NY제츠",PHI:"필라 이글스",PIT:"스틸러스",SEA:"시호크스",SF:"포티나이너스 49ers 샌프란",TB:"템파베이 버커니어스 탬파",TEN:"타이탄스",WAS:"커맨더스"};
+let KO,NM,SP="NBA";const mk=(K,A)=>Object.keys(K).flatMap(k=>[K[k].replace(/ /g,""),...A[k].split(" "),k].map(n=>[n,k])).sort((a,b)=>b[0].length-a[0].length);
+let D=null;const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cdf=x=>{const t=1/(1+.2316419*Math.abs(x)),p=.3989422804*Math.exp(-x*x/2)*t*(.31938153+t*(-.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));return x>0?1-p:p};
 const pc=x=>(x*100).toFixed(1)+"%",sg=x=>(x>0?"+":"")+x.toFixed(1),kst=(s,o)=>new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",...o}).format(new Date(s));
 const over=(mu,sd,l)=>{if(Number.isInteger(l)){const u=1-cdf((l+.5-mu)/sd),d=cdf((l-.5-mu)/sd);return u/(u+d)}return 1-cdf((l-mu)/sd)};
@@ -44,7 +50,7 @@ function parse(txt){const out=[],bad=[];let team=null;for(const ln of txt.split(
  const o=k=>{const m=s.match(new RegExp(k+":?(\\d+(?:\\.\\d+)?)"));return m?+m[1]:null},w=o("승"),l=o("패"),un=o("언더"),ov=o("오버");
  const rest=s.replace(/(승|패|언더|오버):?\d+(\.\d+)?/g," "),n=rest.match(/[+-]?\d+(\.\d+)?/);const ok=(...v)=>v.every(x=>x>1&&x<100);
  if(!team){bad.push(ln);continue}
- if(ok(un,ov)&&n&&+n[0]>100)out.push({team,k:"T",l:Math.abs(+n[0]),o:[ov,un]});
+ if(ok(un,ov)&&n&&+n[0]>(SP==="NBA"?100:15))out.push({team,k:"T",l:Math.abs(+n[0]),o:[ov,un]});
  else if(ok(w,l)&&!n&&!/[가-힣A-Za-z]/.test(rest))out.push({team,k:"M",o:[w,l]});
  else if(ok(w,l)&&n&&/^[+-]/.test(n[0])&&Math.abs(+n[0])<60)out.push({team,k:"S",l:+n[0],o:[w,l]});
  else if(w!==null||l!==null||un!==null||ov!==null||!f)bad.push(ln)}
@@ -76,7 +82,13 @@ function side(g,s){const p=g.p,t=s==="H"?g.h:g.a,r=RW[g.id]&&RW[g.id][t],sq=p["s
  for(const[n,x]of r.five){let i=who(n,t);if(i==null){i="new:"+n;miss.push(n)}five.push(i);nm.set(i,n);A.set(i,r.ok?1:x?RS[x]??1:1)}
  const ch=[...A].filter(([i,a])=>a!==(base.get(i)??0)&&!(base.get(i)===undefined&&a===0)).map(([i,a])=>`${D.pl[i]?D.pl[i][0]:nm.get(i)} ${Math.round((base.get(i)??0)*100)}→${Math.round(a*100)}%`);
  return{L:lv([...A],five),r,five:five.map(i=>D.pl[i]?D.pl[i][0]:nm.get(i)),miss,ch}}
-function adj(g){const p=g.p;if(!p||!p.sqH||!RW[g.id])return p;const h=side(g,"H"),a=side(g,"A"),d=D.k.line*((h.L-a.L)-(lv(p.sqH,p.stH)-lv(p.sqA,p.stA)));return{...p,margin:p.margin+d,line:p.line+d,rw:{h,a,old:p.margin}}}
+let QS={};
+function qadj(g){const p=g.p,s=QS[g.id];if(!p||!p.oH||!s||now(g))return p;let d=0,q={};for(const k of["H","A"]){const o=p["o"+k],b=o.find(x=>x[0]===p["q"+k]),n=o.find(x=>x[0]===s[k])||b;q[k]=n&&n[0];if(b&&n)d+=(k==="H"?1:-1)*D.cq*(n[2]-b[2])}return{...p,margin:p.margin+d,qb:p.qb+d,sel:q,old:p.margin}}
+const now=g=>g.st===3||new Date(D.updated)>new Date(g.t)||Date.now()>new Date(g.t);
+function qbox(g,p){if(SP!=="NFL")return"";const f=(t,k)=>{const o=p["o"+k],cur=(p.sel&&p.sel[k])||p["q"+k];if(!o||now(g))return"<div></div>";return`<label style="font-size:14px"><span class="sub">${KO[t]} 쿼터백${p["qs"+k]?" · "+(ST[p["qs"+k]]||esc(p["qs"+k])):""}</span><br><select data-g="${g.id}" data-k="${k}" style="width:100%">${o.map(x=>`<option value="${esc(x[0])}"${x[0]===cur?" selected":""}>${esc(x[1])} (${sg(x[2])})</option>`).join("")}</select>${p["n"+k]?`<span class="sub">${esc(p["n"+k])}</span>`:""}</label>`};
+ const us=p.us!=null?`<div class="sub" style="margin-top:10px">미국 기준선: ${p.us>0?KO[g.h]+" -"+p.us:p.us<0?KO[g.a]+" "+p.us:"동률"}${p.ut!=null?`, 합계 ${p.ut}`:""} · <b style="color:var(--ink)">시장까지 섞은 승률: ${KO[g.h]} ${pc(cdf((+$("mix").value*p.margin+(1-$("mix").value)*p.us)/D.sd[0]))}</b></div>`:"";
+ return us+`<div class="two" style="margin-top:10px">${f(g.a,"A")}${f(g.h,"H")}</div>`}
+function adj(g){if(SP==="NFL")return qadj(g);const p=g.p;if(!p||!p.sqH||!RW[g.id])return p;const h=side(g,"H"),a=side(g,"A"),d=D.k.line*((h.L-a.L)-(lv(p.sqH,p.stH)-lv(p.sqA,p.stA)));return{...p,margin:p.margin+d,line:p.line+d,rw:{h,a,old:p.margin}}}
 function rwApply(){RW={};const x=$("rw").value;let msg="";if(x.trim()){const{date,out}=parseRW(x);let n=0;const bad=[];
   for(const r of out){if(r.five.length!==5){bad.push(KO[r.team]);continue}const[a,h]=r.pair.split(",");const g=D.games.find(g=>g.h===h&&g.a===a&&(!date||g.d===date)&&g.st===1&&Date.now()<new Date(g.t)&&g.p&&g.p.sqH);if(g){(RW[g.id]??={})[r.team]=r}}
   for(const k in RW)if(Object.keys(RW[k]).length<2)delete RW[k];n=Object.keys(RW).length;
@@ -90,25 +102,33 @@ function lines(g){const mix=+$("mix").value,p=adj(g),r=[];for(const q of ODDS){i
  else if(q.k==="S"){P=over(m,D.sd[0],-q.l);N=[KO[q.team]+" "+sg(q.l),KO[op]+" "+sg(-q.l)]}
  else{P=over(p.total,D.sd[1],q.l);N=["오버 "+q.l,"언더 "+q.l]}
  const z=1/q.o[0]+1/q.o[1];[P,1-P].forEach((x,i)=>{const mk=1/q.o[i]/z,b=mix*x+(1-mix)*mk;r.push({n:N[i],o:q.o[i],be:1/q.o[i],x,mk,b,ev:b*q.o[i]-1})})}return r}
-function inj(t,L,est){return`<div><h3>${KO[t]}${est?" (명단 미제출, 직전 경기로 추정)":""}</h3>${L.length?"<ul>"+L.map(x=>`<li>${esc(x.n)} · ${ST[x.s]||esc(x.s)}${x.imp>=.1?` · 결장 시 약 ${x.imp.toFixed(1)}점 손실`:""}<br><span class="sub">${esc(x.why)}</span></li>`).join("")+"</ul>":'<div class="sub">등록된 선수 없음</div>'}</div>`}
-function card(g){const p=adj(g),c=g.c,A=KO[g.a],H=KO[g.h],now=new Date(D.updated)>new Date(g.t)||Date.now()>new Date(g.t);
- const top=`<div class="sub">${kst(g.t,{month:"long",day:"numeric",weekday:"short"})} ${g.tbd?"시간 미정":kst(g.t,{hour:"numeric",minute:"2-digit"})}${g.st===3?" · 종료":now?" · 시작됨, 시작 전 예측으로 고정":""}${g.neutral?" · 중립 구장":""}</div>`;
+function inj(t,L,est){return`<div><h3>${KO[t]}${est?SP==="NFL"?" (최종 명단 전, 지난주 기준)":" (명단 미제출, 직전 명단 기준)":""}</h3>${L.length?"<ul>"+L.map(x=>`<li>${esc(x.n)}${x.pos?` (${esc(x.pos)}, 출전 비율 ${x.min}%)`:""} · ${ST[x.s]||esc(x.s)}${x.imp>=.1?` · ${SP==="NFL"?"빠지면":"결장 시"} 약 ${x.imp.toFixed(1)}점 손실`:""}<br><span class="sub">${esc(x.why)}</span></li>`).join("")+"</ul>":'<div class="sub">등록된 선수 없음</div>'}</div>`}
+function card(g){const p=adj(g),c=g.c,A=KO[g.a],H=KO[g.h],nw=now(g);
+ const top=`<div class="sub">${kst(g.t,{month:"long",day:"numeric",weekday:"short"})} ${g.tbd?"시간 미정":kst(g.t,{hour:"numeric",minute:"2-digit"})}${g.st===3?" · 종료":nw?" · 시작됨, 시작 전 예측으로 고정":""}${g.neutral?" · 중립 구장":""}</div>`;
  if(!p)return`<div class="card">${top}<b>${A} @ ${H}</b><div class="sub">시작 전에 저장된 예측이 없습니다.</div></div>`;
- const ph=cdf(p.margin/D.sd[0]),R=lines(g);const rs=c=>c.rest==null?"-":c.rest<=0?"백투백":c.rest+"일";
- return`<div class="card" data-id="${g.id}">${top}<div class="teams"><div class="t"><span class="sub">원정</span><b>${A}</b><div class="pct">${pc(1-ph)}</div></div><div class="mid">${g.st===3?`실제 <b>${g.as_} : ${g.hs}</b>`:""}예상<b>${Math.round((p.total-p.margin)/2)} : ${Math.round((p.total+p.margin)/2)}</b>합계 ${p.total.toFixed(1)}</div><div class="t"><span class="sub">홈</span><b>${H}</b><div class="pct">${pc(ph)}</div></div></div><div class="bar"><i style="width:${(1-ph)*100}%"></i></div>${rwBox(p,g)}
+ const ph=cdf(p.margin/D.sd[0]),R=lines(g);const rs=c=>c.rest==null?"-":SP==="NFL"?c.rest+"일 만":c.rest<=0?"백투백":c.rest+"일";
+ return`<div class="card" data-id="${g.id}">${top}<div class="teams"><div class="t"><span class="sub">원정</span><b>${A}</b><div class="pct">${pc(1-ph)}</div></div><div class="mid">${g.st===3?`실제 <b>${g.as_} : ${g.hs}</b>`:""}예상<b>${Math.round((p.total-p.margin)/2)} : ${Math.round((p.total+p.margin)/2)}</b>합계 ${p.total.toFixed(1)}</div><div class="t"><span class="sub">홈</span><b>${H}</b><div class="pct">${pc(ph)}</div></div></div><div class="bar"><i style="width:${(1-ph)*100}%"></i></div>${qbox(g,p)}${rwBox(p,g)}
  ${R.length?`<div class="wrap" style="margin-top:12px"><table><tr><th>선택<th>배당<th>손익분기<th>모델<th>시장<th>종합<th>기대값</tr>${R.map(x=>`<tr><td>${x.n}<td>${x.o.toFixed(2)}<td>${pc(x.be)}<td>${pc(x.x)}<td>${pc(x.mk)}<td>${pc(x.b)}<td class="${x.ev>0?"good":""}">${sg(x.ev*100)}%</tr>`).join("")}</table></div><div class="sub">${R.some(x=>x.ev>0)?"초록색은 ‘종합’ 확률이 손익분기를 넘은 선택입니다. 결장 정보 차이 때문일 수 있으니 명단을 먼저 확인하세요.":"손익분기를 넘는 선택이 없습니다."}</div>`:""}
- <details><summary>근거: 결장자, 일정, 전적</summary>${p.rw?'<div class="sub">아래 결장자 목록은 NBA 공식 명단 기준이며, 승률은 위 RotoWire 라인업으로 계산했습니다.</div>':""}<h3>${H} 기준 예상 점수 차 ${sg(p.margin)}</h3><table>${[["시즌 전력",p.rate],["출전 가능 선수",p.line],["홈 이점",p.home],["백투백",p.b2b]].map(x=>`<tr><td>${x[0]}<td>${sg(x[1])}</tr>`).join("")}</table>
- <div class="two">${inj(g.a,p.injA,p.estA)}${inj(g.h,p.injH,p.estH)}</div><h3>일정과 전적</h3><div class="wrap"><table><tr><th><th>${A}<th>${H}</tr>${[["시즌","all"],["최근 10경기","l10"],["홈","home"],["원정","away"]].map(x=>`<tr><td>${x[0]}<td>${c.A[x[1]]}<td>${c.H[x[1]]}</tr>`).join("")}<tr><td>휴식<td>${rs(c.A)}<td>${rs(c.H)}</tr></table></div>
+ <details><summary>근거: 결장자, 일정, 전적</summary>${p.rw?'<div class="sub">아래 결장자 목록은 NBA 공식 명단 기준이며, 승률은 위 RotoWire 라인업으로 계산했습니다.</div>':""}<h3>${H} 기준 예상 점수 차 ${sg(p.margin)}</h3><table>${(SP==="NFL"?[["팀 전력",p.rate],["쿼터백",p.qb],["결장자",p.line],["홈 이점",p.home]]:[["시즌 전력",p.rate],["출전 가능 선수",p.line],["홈 이점",p.home],["백투백",p.b2b]]).map(x=>`<tr><td>${x[0]}<td>${sg(x[1])}</tr>`).join("")}</table>
+ <div class="two">${inj(g.a,p.injA,p.estA)}${inj(g.h,p.injH,p.estH)}</div><h3>일정과 전적</h3><div class="wrap"><table><tr><th><th>${A}<th>${H}</tr>${[["시즌","all"],[SP==="NFL"?"최근 5경기":"최근 10경기","l10"],["홈","home"],["원정","away"]].map(x=>`<tr><td>${x[0]}<td>${c.A[x[1]]}<td>${c.H[x[1]]}</tr>`).join("")}<tr><td>휴식<td>${rs(c.A)}<td>${rs(c.H)}</tr></table></div>
  <h3>올 시즌 맞대결</h3><div class="sub">${c.h2h.length?c.h2h.map(x=>`${x.d} ${KO[x.a]} ${x.as_} : ${x.hs} ${KO[x.h]}`).join("<br>"):"없음"}</div></details></div>`}
-function draw(){const s=[...D.games].sort((a,b)=>(a.st===3)-(b.st===3)||new Date(a.t)-new Date(b.t)),op=[...document.querySelectorAll("#games .card details[open]")].map(x=>x.closest(".card").dataset.id);$("games").innerHTML=s.map(card).join("")||'<div class="card">48시간 안에 예정된 경기가 없습니다.</div>';op.forEach(i=>{const e=document.querySelector(`[data-id="${i}"] details`);if(e)e.open=true})}
+function draw(){const s=[...D.games].sort((a,b)=>(a.st===3)-(b.st===3)||new Date(a.t)-new Date(b.t)),op=[...document.querySelectorAll("#games .card details[open]")].map(x=>x.closest(".card").dataset.id);$("games").innerHTML=s.map(card).join("")||`<div class="card">${SP==="NFL"?"8일":"48시간"} 안에 예정된 경기가 없습니다.</div>`;op.forEach(i=>{const e=document.querySelector(`[data-id="${i}"] details`);if(e)e.open=true})}
 function apply(){const{out,bad}=parse($("odds").value);let un=[];ODDS=out.map(q=>{const g=D.games.filter(g=>g.p&&g.st<3&&(g.h===q.team||g.a===q.team)).sort((a,b)=>new Date(a.t)-new Date(b.t))[0];if(!g)un.push(KO[q.team]);return{...q,g:g&&g.id}});
- $("msg").textContent=$("odds").value.trim()?[`배당 ${ODDS.filter(x=>x.g).length}줄을 연결했습니다.`,un.length?`예정 경기를 찾지 못한 팀: ${[...new Set(un)].join(", ")}.`:"",bad.length?`읽지 못한 줄: ${bad.join(" / ")}`:""].join(" "):"";try{localStorage.setItem("odds",$("odds").value);localStorage.setItem("mix",$("mix").value)}catch(e){}draw()}
+ $("msg").textContent=$("odds").value.trim()?[`배당 ${ODDS.filter(x=>x.g).length}줄을 연결했습니다.`,un.length?`예정 경기를 찾지 못한 팀: ${[...new Set(un)].join(", ")}.`:"",bad.length?`읽지 못한 줄: ${bad.join(" / ")}`:""].join(" "):"";try{localStorage.setItem("odds"+SP,$("odds").value);localStorage.setItem("mix2",$("mix").value)}catch(e){}draw()}
 function log(){const L=D.log;if(!L.length){$("log").innerHTML='<div class="sub">첫 예측 경기가 끝나면 여기에 쌓입니다.</div>';return}
  let ok=0,br=0,er=0;for(const x of L){const w=x.r[0]>x.r[1],p=cdf(x.m/D.sd[0]);ok+=(p>.5)===w;br+=(p-w)**2;er+=Math.abs(x.r[0]-x.r[1]-x.m)}
  $("log").innerHTML=`<b>${L.length}경기 중 ${ok}경기 적중 (${pc(ok/L.length)})</b><div class="sub">점수 차 평균 오차 ${(er/L.length).toFixed(1)}점 · 브라이어 점수 ${(br/L.length).toFixed(3)} (낮을수록 좋고, 모두 50%로 찍으면 0.250)</div><details><summary>최근 30경기</summary><div class="wrap"><table><tr><th>경기 (현지 날짜)<th>예측<th>결과</tr>${L.slice(0,30).map(x=>{const p=cdf(x.m/D.sd[0]),f=p>.5?x.h:x.a,w=x.r[0]>x.r[1]?x.h:x.a;return`<tr><td>${x.d.slice(5)} ${KO[x.a]} @ ${KO[x.h]}<td>${KO[f]} ${pc(Math.max(p,1-p))}<td class="${f===w?"good":""}">${x.r[1]} : ${x.r[0]} ${f===w?"적중":"빗나감"}</tr>`}).join("")}</table></div></details>`}
-if(!D){$("meta").textContent="아직 데이터가 없습니다. 첫 갱신이 끝나면 새로고침하세요.";$("go").disabled=true}else{
- const f={month:"long",day:"numeric",hour:"numeric",minute:"2-digit"};$("meta").textContent=`갱신 ${kst(D.updated,f)} · 부상자 명단 ${D.injury?kst(D.injury,f):"없음"} 기준 · 한국시간`;
- const w=[...D.warn];if(Date.now()-new Date(D.updated)>3*36e5)w.unshift("마지막 갱신이 3시간을 넘었습니다. 결장 정보가 바뀌었을 수 있습니다.");$("warn").innerHTML=w.map(x=>`<div class="warn">${esc(x)}</div>`).join("");
- try{$("odds").value=localStorage.getItem("odds")||"";$("mix").value=localStorage.getItem("mix")||"0.5"}catch(e){}
- $("go").onclick=apply;$("mix").onchange=apply;$("clr").onclick=()=>{$("odds").value="";apply()};$("rw").oninput=rwApply;$("rwc").onclick=()=>{$("rw").value="";rwApply()};try{$("rw").value=localStorage.getItem("rw")||""}catch(e){}rwApply();apply();log()}
+const ls=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
+$("go").onclick=()=>D&&apply();$("mix").onchange=()=>D&&apply();$("clr").onclick=()=>{$("odds").value="";if(D)apply()};$("rw").oninput=()=>D&&rwApply();$("rwc").onclick=()=>{$("rw").value="";if(D)rwApply()};
+$("games").onchange=e=>{const s=e.target;if(!s.dataset.g)return;(QS[s.dataset.g]??={})[s.dataset.k]=s.value;try{localStorage.setItem("qb",JSON.stringify(QS))}catch(e){}draw()};
+try{QS=JSON.parse(ls("qb","{}"))}catch(e){}
+function show(sp){SP=sp;const f=sp==="NFL";D=f?window.NFL:window.DATA;KO=f?KO2:KO1;NM=mk(KO,f?AL2:AL1);try{localStorage.setItem("sp",sp)}catch(e){}
+ for(const k of["NBA","NFL"]){$("t"+k).setAttribute("aria-selected",k===sp);$("m"+k).hidden=k!==sp}
+ $("rwsec").hidden=f;$("odds").placeholder=f?"디트로이트 -6.5 승1.8 패1.72\n디트로이트 49.5 언더 1.7 오버 1.82\n\n뉴욕 자이언츠 승 2.9 패 1.3":"미네소타 -9.5 승1.8 패1.72\n미네소타 223.5 언더 1.7 오버 1.82\n\n뉴올리언스 승 2.26 패 1.44\n+3.5 승1.81 패 1.71";
+ $("odds").value=ls("odds"+sp,"");$("mix").value=ls("mix2","0.25");$("msg").textContent="";$("warn").innerHTML="";ODDS=[];
+ if(!D){$("meta").textContent="아직 데이터가 없습니다. 첫 갱신이 끝나면 새로고침하세요.";$("games").innerHTML=$("log").innerHTML="";return}
+ const o={month:"long",day:"numeric",hour:"numeric",minute:"2-digit"};$("meta").textContent=`갱신 ${kst(D.updated,o)}${f?"":` · 부상자 명단 ${D.injury?kst(D.injury,o):"없음"} 기준`} · 한국시간`;
+ const w=[...D.warn];if(Date.now()-new Date(D.updated)>(f?24:3)*36e5)w.unshift(`마지막 갱신이 ${f?24:3}시간을 넘었습니다. 결장 정보가 바뀌었을 수 있습니다.`);$("warn").innerHTML=w.map(x=>`<div class="warn">${esc(x)}</div>`).join("");
+ if(!f){$("rw").value=ls("rw","");rwApply()}apply();log()}
+$("tNBA").onclick=()=>show("NBA");$("tNFL").onclick=()=>show("NFL");show(ls("sp","NBA"));
 </script></body></html>

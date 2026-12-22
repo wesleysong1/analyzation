@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """NBA 데이터 수집 → 예측 → site/data.js 생성. 계수는 2010~2022년 경기로 추정했습니다."""
-import os, sys, re, io, json, time, unicodedata
+import os, sys, re, io, csv, json, time, unicodedata
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import numpy as np, requests
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CDN = os.environ.get("NBA_CDN", "https://cdn.nba.com/static/json")
+REL = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download"   # 공개 자료(SportsDataverse)
+LOCAL = os.environ.get("NBA_DIR")                        # 시험용: 미리 받은 파일 폴더
 INJ = os.environ.get("NBA_INJ", "https://ak-static.cms.nba.com/referee/injury")
 ET = ZoneInfo("America/New_York")
 NOW = datetime.fromisoformat(os.environ["NBA_NOW"]) if os.environ.get("NBA_NOW") else datetime.now(timezone.utc)
@@ -31,6 +32,8 @@ TEAMS = {"ATL":"Atlanta Hawks","BOS":"Boston Celtics","BKN":"Brooklyn Nets","CHA
 NAME2TRI = {v.replace(" ", ""): k for k, v in TEAMS.items()}
 NAME2TRI["LosAngelesClippers"] = "LAC"
 
+ESPN = {"GS": "GSW", "NO": "NOP", "NY": "NYK", "SA": "SAS", "UTAH": "UTA", "WSH": "WAS"}
+tri = lambda x: ESPN.get(x, x)
 S = requests.Session(); S.headers.update(HEAD)
 def get(url, tries=3):
     err = None
@@ -55,48 +58,46 @@ def save(p, o):
     os.replace(p + ".tmp", p)
 
 def key(n):
-    n = unicodedata.normalize("NFKD", n)
+    n = re.sub(r"(Jr|Sr|III|II|IV)\.?\s*$", "", n.strip()); n = unicodedata.normalize("NFKD", n)
     return re.sub(r"[^a-z]", "", "".join(c for c in n if not unicodedata.combining(c)).lower())
-def minutes(s):
-    m = re.match(r"PT(?:(\d+)M)?(?:([\d.]+)S)?", s or "")
-    return int(m[1] or 0) + float(m[2] or 0) / 60 if m else 0.
+def rows(path):
+    """공개 CSV 한 개를 줄 단위로 읽음"""
+    if LOCAL: txt = open(os.path.join(LOCAL, os.path.basename(path)), encoding="utf-8").read()
+    else: txt = get(f"{REL}/{path}").content.decode("utf-8")
+    csv.field_size_limit(10**8); return csv.DictReader(io.StringIO(txt))
+def num(x):
+    try: v = float(x); return v if v == v else 0.
+    except (TypeError, ValueError): return 0.
+yes = lambda x: str(x).lower() == "true"
+SEASON = NOW.astimezone(ET).year + (NOW.astimezone(ET).month >= 9)
 def dt(s): return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 # ---- 1. 일정 ----
 def schedule():
-    j = get(f"{CDN}/staticData/scheduleLeagueV2.json").json()
     out = []
-    for D in j["leagueSchedule"]["gameDates"]:
-        for g in D["games"]:
-            h, a = g["homeTeam"].get("teamTricode"), g["awayTeam"].get("teamTricode")
-            if g["gameId"][:3] not in ("002", "004", "005", "006") or h not in TEAMS or a not in TEAMS: continue
-            if str(g.get("postponedStatus") or "A").upper() == "Y": continue
-            t = dt(g["gameDateTimeUTC"])
-            if t.tzinfo is None: t = t.replace(tzinfo=timezone.utc)
-            out.append(dict(id=g["gameId"], t=t, d=t.astimezone(ET).date(), h=h, a=a, st=int(g["gameStatus"]),
-                            neutral=bool(g.get("isNeutral")), hs=g["homeTeam"].get("score") or 0, as_=g["awayTeam"].get("score") or 0,
-                            tbd="TBD" in str(g.get("gameStatusText", ""))))
+    for g in rows(f"espn_nba_schedules/nba_schedule_{SEASON}.csv"):
+        h, a = tri(g["home_abbreviation"]), tri(g["away_abbreviation"])
+        if g["season_type"] not in ("2", "3", "5") or h not in TEAMS or a not in TEAMS: continue
+        if any(x in g["status_type_name"] for x in ("POSTPONED", "CANCELED", "FORFEIT")): continue
+        t = dt(g["date"])
+        out.append(dict(id=str(g["game_id"]), t=t, d=t.astimezone(ET).date(), h=h, a=a,
+                        st=3 if yes(g["status_type_completed"]) else 2 if g["status_type_state"] == "in" else 1,
+                        neutral=yes(g["neutral_site"]), hs=int(num(g["home_score"])), as_=int(num(g["away_score"])), tbd=not yes(g["time_valid"])))
     out.sort(key=lambda g: (g["t"], g["id"]))
     return out
 
-# ---- 2. 박스스코어 (끝난 경기만, 한 번 받으면 저장) ----
-def box(gid):
-    g = get(f"{CDN}/liveData/boxscore/boxscore_{gid}.json").json()["game"]
-    if int(g["gameStatus"]) != 3: return None
-    r = {}
-    for side, k in (("homeTeam", "H"), ("awayTeam", "A")):
-        ps = []
-        for p in g[side]["players"]:
-            s = p.get("statistics") or {}; m = minutes(s.get("minutes"))
-            v = lambda x: s.get(x) or 0
-            gs = (v("points") + .4*v("fieldGoalsMade") - .7*v("fieldGoalsAttempted") - .4*(v("freeThrowsAttempted")-v("freeThrowsMade"))
-                  + .7*v("reboundsOffensive") + .3*v("reboundsDefensive") + v("steals") + .7*v("assists") + .7*v("blocks")
-                  - .4*v("foulsPersonal") - v("turnovers"))
-            f = 2 if m > 0 else 1 if "COACH" in str(p.get("notPlayingReason", "")).upper() else 0   # 2 출전 1 벤치 0 결장
-            ps.append([p["personId"], p["name"], round(m, 2), round(gs, 1), f, int(str(p.get("starter", "0")) == "1")])
-        r[k] = ps
-    r["hs"], r["as"] = g["homeTeam"]["score"], g["awayTeam"]["score"]
-    return r
+# ---- 2. 박스스코어 ----
+def boxscores():
+    out = {}
+    for p in rows(f"espn_nba_player_boxscores/player_box_{SEASON}.csv"):
+        g = out.setdefault(str(p["game_id"]), {"H": [], "A": []}); home = p["home_away"] == "home"
+        g["hs" if home else "as"] = int(num(p["team_score"])); g["as" if home else "hs"] = int(num(p["opponent_team_score"]))
+        m = num(p["minutes"]); v = lambda k: num(p[k])
+        gs = (v("points") + .4*v("field_goals_made") - .7*v("field_goals_attempted") - .4*(v("free_throws_attempted")-v("free_throws_made"))
+              + .7*v("offensive_rebounds") + .3*v("defensive_rebounds") + v("steals") + .7*v("assists") + .7*v("blocks") - .4*v("fouls") - v("turnovers"))
+        f = 2 if m > 0 else 1 if "COACH" in p["reason"].upper() else 0         # 2 출전 1 벤치 0 결장
+        g["H" if home else "A"].append([int(p["athlete_id"]), p["athlete_display_name"], m, round(gs, 1), f, int(yes(p["starter"]))])
+    return out
 
 # ---- 3. 공식 부상자 명단 PDF ----
 ROW = re.compile(r"^([^,;/\d]+,[^,;/\d]+?)(Out|Doubtful|Questionable|Probable|Available)(?=$|[A-Z\-–])(.*)$")
@@ -123,18 +124,20 @@ def parse_lines(lines):
             rm = re.search(re.escape(m[2]) + r"\s+(.*)$", raw)
             nm = re.search(r"([^,]+),\s*(.+?)\s*" + m[2], raw)
             last = [f"{f} {l}", m[2], (rm[1] if rm else m[3]).strip(" -") or pend]; pend = ""
-            out[(date, team)]["p"][key(f + l)] = last
+            out[(date, team)]["p"][key(f + " " + l)] = last
         elif s.startswith(("Injury/", "GLeague", "PersonalReasons", "Rest", "League", "NotWithTeam")) and (last is None or last[2]): pend = raw
         elif last is not None: last[2] = (last[2] + " " + raw).strip()
     return out
-def injuries():
+def pdf_report():
+    """NBA가 공개하는 최신 명단 PDF. 접속이 거부되면(403) 더 시도하지 않음"""
     import pdfplumber, logging
     logging.getLogger("pdfminer").setLevel(logging.ERROR)
     t = NOW.astimezone(ET); t = t.replace(minute=t.minute // 15 * 15, second=0, microsecond=0)
-    for i in range(96):
+    for i in range(48):
         q = t - timedelta(minutes=15 * i)
         try: r = S.get(f"{INJ}/Injury-Report_{q:%Y-%m-%d_%I_%M%p}.pdf", timeout=20)
-        except requests.RequestException: continue
+        except requests.RequestException: return {}, None
+        if r.status_code in (401, 403, 429): print("부상자 PDF 접속 거부: HTTP", r.status_code); return {}, None
         if r.status_code == 200 and r.content[:4] == b"%PDF":
             lines = []
             with pdfplumber.open(io.BytesIO(r.content)) as pdf:
@@ -142,6 +145,29 @@ def injuries():
             d = parse_lines(lines)
             if d: return d, q.astimezone(timezone.utc)
     return {}, None
+def open_report():
+    """공개 자료로 정리된 같은 공식 명단 (하루 한 번 갱신). 경기·팀마다 가장 늦은 시각의 명단을 씀"""
+    last = {}; today = str(NOW.astimezone(ET).date() - timedelta(days=5)); newest = None
+    for r in rows(f"nba_stats_injury_report/injury_report_{SEASON}.csv"):
+        if r["game_date"] < today: continue
+        t = NAME2TRI.get(r["team"].replace(" ", "")); k = (r["game_date"], t); at = r["report_datetime"]
+        if not t: continue
+        if k not in last or at > last[k][0]: last[k] = (at, dict(ok=True, p={}))
+        if at < last[k][0]: continue
+        newest = max(newest or at, at)
+        if "NOT YET SUBMITTED" in r["reason"].upper(): last[k][1]["ok"] = False
+        elif r["report_player_name"] and r["current_status"] in AVAIL:
+            l, _, f = r["report_player_name"].partition(","); n = f"{f.strip()} {l.strip()}"
+            last[k][1]["p"][key(n)] = [n, r["current_status"], r["reason"]]
+    return {k: v[1] for k, v in last.items()}, datetime.fromisoformat(newest[:19]).replace(tzinfo=ET).astimezone(timezone.utc) if newest else None
+def rosters():
+    return {int(r["athlete_id"]): (tri(r["team_abbreviation"]), r["display_name"]) for r in rows(f"espn_nba_rosters/rosters_{SEASON}.csv") if tri(r["team_abbreviation"]) in TEAMS}
+def injuries():
+    try: d, t = pdf_report()
+    except Exception as e: d, t = {}, None; print("부상자 PDF 오류:", repr(e))
+    try: o, ot = open_report()
+    except Exception as e: o, ot = {}, None; print("부상자 공개 자료 오류:", repr(e))
+    return {**o, **d}, t or ot                              # 예전 날짜 명단은 공개 자료, 최신 명단은 PDF 우선
 
 # ---- 4. 예측 ----
 def lineup(st, ps, five):
@@ -194,30 +220,25 @@ class Model:
         r = np.linalg.solve(X.T@(w[:, None]*X)+I, X.T@(w*y)); q = np.linalg.solve(Z.T@(w[:, None]*Z)+I, Z.T@(w*(T-mu)))
         return {t: (r[i], q[i]) for t, i in ix.items()}, mu
     def players(self, t, d, inj):
+        """오늘 뛸 수 있는 선수와 출전 확률. 이번 경기 명단이 없으면 그 팀의 가장 최근 명단을 이어서 씀"""
         rep = inj.get((str(d), t)); est = not (rep and rep["ok"])
-        pool = {p[0]: p for p in self.roster.get(t, []) if self.team.get(p[0]) == t}
-        for pid, s in self.st.items():                      # 직전 경기 명단에 없던 소속 선수도 부상자 명단에 있으면 포함
-            if self.team.get(pid) == t and pid not in pool: pool[pid] = None
-        names = self.names; out = []; used = set(); rec = (self.last.get(t) or [d])[-6:][0]
-        # 이적 등으로 다른 팀 소속으로 남은 선수: 부상자 명단의 소속을 우선
-        if rep:
-            for k in rep["p"]:
-                pid = self.bykey.get(k)
-                if pid and pid not in pool: pool[pid] = None
-        for pid, p in pool.items():
-            k = key(names.get(pid, "")); r = rep["p"].get(k) if rep and rep["ok"] else None
-            other = any(k in v["p"] for (dd, tt), v in inj.items() if tt != t and dd == str(d))
-            if other: continue
-            if r: a, s, why = AVAIL[r[1]], r[1], r[2]; used.add(k)
-            elif p is None:
-                if self.lp.get(pid, rec - timedelta(days=1)) < rec: continue      # 최근 6경기 출전이 없으면 방출·장기 제외로 간주
-                a, s, why = (0, "추정 결장", "직전 경기 결장") if est else (1, "", "")
-            elif est and p[4] == 0: a, s, why = 0, "추정 결장", "직전 경기 결장"
+        if est: rep = next((inj[k] for k in sorted(inj, key=lambda k: k[0], reverse=True) if k[1] == t and k[0] < str(d) and inj[k]["ok"]), None)
+        pool = [i for i, x in self.team.items() if x == t] if self.has_roster else [p[0] for p in self.roster.get(t, []) if self.team.get(p[0]) == t]
+        keys = {key(self.names[i]): i for i in pool}; st = {}
+        for k, r in (rep["p"] if rep else {}).items():
+            i = keys.get(k)
+            if i is None:                                   # Nic/Nicolas처럼 이름 표기가 다르면 같은 팀의 같은 성으로 찾음
+                ln = key(r[0].split(" ", 1)[-1]); c = [q for q in pool if key(self.names[q].split(" ", 1)[-1]) == ln]
+                if len(c) == 1: i = c[0]
+            if i is None: self.unknown.append((t, r[0], r[1]))
+            else: st[i] = r
+        last = {p[0]: p[4] for p in self.roster.get(t, [])}; out = []
+        for i in pool:
+            r = st.get(i)
+            if r: a, s, why = AVAIL[r[1]], r[1], r[2]
+            elif not rep and last.get(i, 2) == 0: a, s, why = 0, "추정 결장", "직전 경기 결장"
             else: a, s, why = 1, "", ""
-            out.append(dict(id=pid, n=names.get(pid, "?"), a=a, s=s, why=why))
-        if rep and rep["ok"]:
-            for k, r in rep["p"].items():
-                if k not in used and k not in self.bykey: out.append(dict(id=None, n=r[0], a=0 if r[1] == "Out" else AVAIL[r[1]], s=r[1], why=r[2]))
+            out.append(dict(id=i, n=self.names[i], a=a, s=s, why=why))
         return out, est
     def five(self, t, A):
         """예상 선발: 직전 경기 선발 중 뛸 수 있는 선수 + 빈자리는 평균 출전 시간 순"""
@@ -258,26 +279,18 @@ def context(games, g):
 
 def main():
     warn = []
-    games = schedule(); boxes = load("data/box.json", {}); preds = load("data/preds.json", {})
-    ids = {g["id"] for g in games}
-    if any(len(p) < 6 for b in boxes.values() for p in b["H"]): boxes = {}   # 이전 버전 기록(선발 정보 없음)은 다시 받음
-    if boxes and not (set(boxes) & ids): boxes, preds = {}, {}          # 새 시즌
-    todo = [g for g in games if g["st"] == 3 and g["id"] not in boxes]; print(f"일정 {len(games)}경기, 새 박스스코어 {len(todo)}개")
-    miss = 0
-    for i, g in enumerate(todo):
-        try:
-            b = box(g["id"])
-            if b: boxes[g["id"]] = b
-        except (RuntimeError, KeyError, ValueError) as e: miss += 1; print("건너뜀:", e)
-        if i % 100 == 99: save("data/box.json", boxes); print(i+1)
-        time.sleep(float(os.environ.get("NBA_SLEEP", ".25")))
-    if miss: warn.append(f"박스스코어 {miss}개를 받지 못했습니다. 다음 갱신 때 다시 시도합니다.")
-    save("data/box.json", boxes)
+    games = schedule(); boxes = boxscores(); preds = load("data/preds.json", {}); print(f"일정 {len(games)}경기, 박스스코어 {len(boxes)}경기")
+    preds = {k: v for k, v in preds.items() if k in {g["id"] for g in games}}
     try: inj, injt = injuries()
     except Exception as e: inj, injt = {}, None; print("부상자 명단 오류:", repr(e))
     if not inj: warn.append("공식 부상자 명단을 읽지 못해 직전 경기 결장자로 추정했습니다.")
-    M = Model(games, boxes); M.names = {p[0]: p[1] for b in boxes.values() for k in "HA" for p in b[k]}
-    M.bykey = {key(n): i for i, n in M.names.items()}
+    elif NOW - injt > timedelta(hours=8): warn.append("부상자 명단이 8시간 넘게 지난 자료입니다. 경기 전에 RotoWire 라인업을 붙여 넣어 최신 결장자를 반영하세요.")
+    M = Model(games, boxes); M.names = {p[0]: p[1] for b in boxes.values() for k in "HA" for p in b[k]}; M.unknown = []
+    try: ro = rosters()
+    except RuntimeError as e: ro = {}; print("선수단 자료 오류:", e); warn.append("선수단 자료를 받지 못해 최근 이적이 반영되지 않았을 수 있습니다.")
+    M.has_roster = len(ro) > 300
+    if M.has_roster:
+        M.team = {i: x[0] for i, x in ro.items()}; M.names.update({i: x[1] for i, x in ro.items()})
     if len(M.hist) < MIN_GAMES: warn.append(f"끝난 경기가 {MIN_GAMES}개 미만이라 아직 예측할 수 없습니다.")
     rows = []
     for g in games:
@@ -292,16 +305,20 @@ def main():
             rows.append(dict(id=g["id"], d=str(g["d"]), t=g["t"].isoformat(), tbd=g["tbd"], h=g["h"], a=g["a"], st=g["st"], hs=g["hs"], as_=g["as_"],
                              neutral=g["neutral"], p=preds.get(g["id"]), c=context(games, g)))
     save("data/preds.json", preds)
+    if M.unknown: print("명단에서 찾지 못한 선수:", sorted(set(M.unknown)))
     gm = {g["id"]: g for g in games}
     log = [dict(d=str(gm[i]["d"]), h=gm[i]["h"], a=gm[i]["a"], m=p["margin"], T=p["total"], r=p["res"]) for i, p in preds.items() if "res" in p and i in gm]
     log.sort(key=lambda x: x["d"], reverse=True)
     pl = {i: [n, M.team.get(i, ""), round(M.st[i]["m"], 3) if i in M.st else 6,
               round((M.st[i]["gs"]+PRIOR*LEAGUE)/(M.st[i]["tot"]+PRIOR), 5) if i in M.st else R0] for i, n in M.names.items()}
     out = dict(pl=pl, k=dict(line=C_LINE, r0=R0, s=ST_MIN, b=BN_MIN), updated=NOW.isoformat(), injury=injt.isoformat() if injt else None, warn=warn, sd=[SD_MARGIN, SD_TOTAL], games=rows, log=log, n=len(M.hist))
-    with open(os.path.join(ROOT, "site/data.js"), "w", encoding="utf-8") as f: f.write("window.DATA=" + json.dumps(out, ensure_ascii=False).replace("</", "<\\/") + ";")
+    for q in ("data/nba_last.js", "site/data.js"):
+      with open(os.path.join(ROOT, q), "w", encoding="utf-8") as f: f.write("window.DATA=" + json.dumps(out, ensure_ascii=False).replace("</", "<\\/") + ";")
     print(f"완료: 예측 {sum(1 for r in rows if r['p'])}경기, 부상자 명단 {injt}")
 
 if __name__ == "__main__":
     try: main()
-    except RuntimeError as e:
-        print("\n[실패] NBA 서버에서 데이터를 받지 못했습니다:", e, "\nHTTP 403이면 이 환경의 접속이 차단된 것입니다. README의 '차단될 때'를 보세요."); sys.exit(1)
+    except Exception as e:
+        last = os.path.join(ROOT, "data/nba_last.js")
+        if os.path.exists(last): open(os.path.join(ROOT, "site/data.js"), "w", encoding="utf-8").write(open(last, encoding="utf-8").read())
+        print("\n[실패] NBA 갱신에 실패해 이전 자료를 유지합니다:", repr(e)); sys.exit(1)

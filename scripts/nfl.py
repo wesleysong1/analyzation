@@ -4,6 +4,7 @@ import os, sys, re, io, csv, json, unicodedata
 from datetime import datetime, timedelta, timezone, date
 from zoneinfo import ZoneInfo
 import numpy as np, requests
+import extra
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAMES = "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv"
@@ -70,7 +71,7 @@ def games():
         done = r["result"] not in ("", "NA")
         out.append(dict(id=r["game_id"], s=int(r["season"]), w=int(r["week"]), type=r["game_type"], t=t, d=date.fromisoformat(r["gameday"]),
             h=tm(r["home_team"]), a=tm(r["away_team"]), st=3 if done else 1, hs=int(num(r["home_score"])), as_=int(num(r["away_score"])),
-            neutral=r["location"] == "Neutral", dome=r["roof"] in ("dome", "closed"), qh=r["home_qb_id"], qa=r["away_qb_id"],
+            neutral=r["location"] == "Neutral", div=r["div_game"] == "1", dome=r["roof"] in ("dome", "closed"), qh=r["home_qb_id"], qa=r["away_qb_id"],
             qhn=r["home_qb_name"], qan=r["away_qb_name"], line=num(r["spread_line"], None), tl=num(r["total_line"], None)))
     out.sort(key=lambda g: (g["d"], g["id"]))
     return out
@@ -132,7 +133,8 @@ class Model:
         y = np.array([max(-28, min(28, g["hs"]-g["as_"])) - self.adj[g["id"]] for g in H]); P = np.array([g["hs"]+g["as_"] for g in H], float)
         mu = (w*P).sum()/w.sum()
         r = np.linalg.solve(X.T@(w[:, None]*X)+I, X.T@(w*y)); q = np.linalg.solve(Z.T@(w[:, None]*Z)+I, Z.T@(w*(P-mu)))
-        return {t: (r[i], q[i]) for t, i in ix.items()}, mu
+        s = max(g["s"] for g in H); res = [(g, float(e)) for g, e in zip(H, y - X@r) if g["s"] == s]
+        return {t: (r[i], q[i]) for t, i in ix.items()}, mu, res
 
 class Status:
     def __init__(self, y):
@@ -170,7 +172,7 @@ class Status:
 
 def predict(M, S, g, cache):
     if g["d"] not in cache: cache[g["d"]] = M.ratings(g["d"])
-    R, mu = cache[g["d"]]; o = {}
+    R, mu, res = cache[g["d"]]; o = {}
     for k, t, q, qn in (("H", g["h"], g["qh"], g["qhn"]), ("A", g["a"], g["qa"], g["qan"])):
         st, final = S.team(t, g["w"]); show = []; ab = 0
         for p, (gr, v, n, pos) in M.usual(t).items():
@@ -188,7 +190,12 @@ def predict(M, S, g, cache):
         o[k] = dict(ab=ab, show=show, final=final, q=q, note=note, opts=sorted(([i, n, round(M.qb.v(i), 2)] for i, n in Q.items()), key=lambda x: (x[0] != q, -x[2])), qs="" if note.startswith("지난주") else st.get(key(Q.get(q, "")), ("",))[0])
     r = C_RATE*(R[g["h"]][0]-R[g["a"]][0]); f = M.fixed(g); qd = C_QB*(M.qb.v(o["H"]["q"])-M.qb.v(o["A"]["q"])); ab = o["H"]["ab"]-o["A"]["ab"]
     T = T0 + T1*(mu + R[g["h"]][1] + R[g["a"]][1]) + T_DOME*g["dome"]
-    p = dict(margin=round(r+f+qd+ab, 2), total=round(T, 1), rate=round(r, 2), home=f, qb=round(qd, 2), line=round(ab, 2), us=g["line"], ut=g["tl"])
+    cal = {}
+    for x in M.G:
+        if x["s"] == g["s"] and x["d"] < g["d"]:
+            for t in (x["h"], x["a"]): cal.setdefault(t, []).append((x["d"], x["h"]))
+    x, ext = extra.build("NFL", g, [z for z in res if z[0]["s"] == g["s"]], cal)
+    p = dict(x=x, margin=round(r+f+qd+ab+ext, 2), total=round(T, 1), rate=round(r, 2), home=f, qb=round(qd, 2), line=round(ab, 2), us=g["line"], ut=g["tl"])
     for k in "HA": p.update({"inj"+k: o[k]["show"], "est"+k: not o[k]["final"], "q"+k: o[k]["q"], "o"+k: o[k]["opts"], "n"+k: o[k]["note"], "qs"+k: o[k]["qs"]})
     return p
 
@@ -214,7 +221,7 @@ def main():
         g = byid.get(i)
         if g and g["st"] == 3:
             p["res"] = [g["hs"], g["as_"]]
-            for k in ("oH", "oA"): p.pop(k, None)
+            for k in ("oH", "oA", "x"): p.pop(k, None)
             if g["s"] == seas: log.append(dict(d=str(g["d"]), h=g["h"], a=g["a"], m=p["margin"], T=p["total"], r=p["res"], us=p.get("us")))
     for g in G:
         if NOW - timedelta(hours=30) < g["t"] < NOW + timedelta(days=8):

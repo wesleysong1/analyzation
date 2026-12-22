@@ -44,6 +44,7 @@ Windows PC에 Python을 설치하고(설치 화면에서 Add python.exe to PATH 
 
 | 파일 | 역할 |
 |---|---|
+| `scripts/extra.py` | 최근 경기력·일정·이동거리·상대전적 지표. 점수 효과는 COEF에 있음 |
 | `scripts/nfl.py` | NFL 수집, 계산 |
 | `scripts/update.py` | NBA 수집, 계산. 계수는 파일 위쪽에 있음 |
 | `site/index.html` | 화면 |

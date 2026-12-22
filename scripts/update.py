@@ -4,6 +4,7 @@ import os, sys, re, io, csv, json, time, unicodedata
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import numpy as np, requests
+import extra
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REL = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download"   # 공개 자료(SportsDataverse)
@@ -82,7 +83,7 @@ def schedule():
         t = dt(g["date"])
         out.append(dict(id=str(g["game_id"]), t=t, d=t.astimezone(ET).date(), h=h, a=a,
                         st=3 if yes(g["status_type_completed"]) else 2 if g["status_type_state"] == "in" else 1,
-                        neutral=yes(g["neutral_site"]), hs=int(num(g["home_score"])), as_=int(num(g["away_score"])), tbd=not yes(g["time_valid"])))
+                        neutral=yes(g["neutral_site"]), hs=int(num(g["home_score"])), as_=int(num(g["away_score"])), tbd=not yes(g["time_valid"]), note=g.get("notes_headline") or ""))
     out.sort(key=lambda g: (g["t"], g["id"]))
     return out
 
@@ -90,6 +91,7 @@ def schedule():
 def boxscores():
     out = {}
     for p in rows(f"espn_nba_player_boxscores/player_box_{SEASON}.csv"):
+        if not p["athlete_id"] or tri(p["team_abbreviation"]) not in TEAMS: continue
         g = out.setdefault(str(p["game_id"]), {"H": [], "A": []}); home = p["home_away"] == "home"
         g["hs" if home else "as"] = int(num(p["team_score"])); g["as" if home else "hs"] = int(num(p["opponent_team_score"]))
         m = num(p["minutes"]); v = lambda k: num(p[k])
@@ -183,9 +185,9 @@ def lineup(st, ps, five):
 class Model:
     def __init__(self, games, boxes):
         self.st, self.last, self.team, self.roster, self.lp, self.hist = {}, {}, {}, {}, {}, []
-        days = {}; self.cal = {}
+        days = {}; self.cal = {}; self.venue = {}
         for g in games:                                     # 백투백은 아직 안 끝난 오늘 경기까지 포함해 일정으로 판단
-            for x in (g["h"], g["a"]): self.cal.setdefault(x, set()).add(g["d"])
+            for x in (g["h"], g["a"]): self.cal.setdefault(x, set()).add(g["d"]); self.venue.setdefault(x, []).append((g["d"], g["h"]))
             if g["st"] == 3 and g["id"] in boxes: days.setdefault(g["d"], []).append(g)
         for d in sorted(days):
             new = []
@@ -218,6 +220,7 @@ class Model:
         y = np.array([max(-28, min(28, x["m"])) - x["adj"] for x in H]); T = np.array([x["tot"] for x in H], float)
         I = RIDGE*np.eye(30); mu = (w*T).sum()/w.sum(); Z = abs(X)
         r = np.linalg.solve(X.T@(w[:, None]*X)+I, X.T@(w*y)); q = np.linalg.solve(Z.T@(w[:, None]*Z)+I, Z.T@(w*(T-mu)))
+        self.res = [(x["g"], float(e)) for x, e in zip(H, y - X@r)]
         return {t: (r[i], q[i]) for t, i in ix.items()}, mu
     def players(self, t, d, inj):
         """오늘 뛸 수 있는 선수와 출전 확률. 이번 경기 명단이 없으면 그 팀의 가장 최근 명단을 이어서 씀"""
@@ -262,8 +265,9 @@ class Model:
             side[t] = dict(L=L, lost=C_LINE*(full-L), est=est, inj=show, sq=[[p, a] for p, a in A], five=F)
         h, a = g["h"], g["a"]
         rate = C_RATE*(R[h][0]-R[a][0]); line = C_LINE*(side[h]["L"]-side[a]["L"])
-        m = rate + line + f["home"] + f["b2b"]; T = mu + R[h][1] + R[a][1]
-        return dict(margin=round(m, 2), total=round(T, 1), rate=round(rate, 2), line=round(line, 2), home=f["home"], b2b=round(f["b2b"], 2), bh=f["bh"], ba=f["ba"],
+        x, ext = extra.build("NBA", g, self.res, self.venue)
+        m = rate + line + f["home"] + f["b2b"] + ext; T = mu + R[h][1] + R[a][1]
+        return dict(margin=round(m, 2), total=round(T, 1), rate=round(rate, 2), line=round(line, 2), x=x, home=f["home"], b2b=round(f["b2b"], 2), bh=f["bh"], ba=f["ba"],
                     lostH=round(side[h]["lost"], 1), lostA=round(side[a]["lost"], 1), estH=side[h]["est"], estA=side[a]["est"], injH=side[h]["inj"], injA=side[a]["inj"],
                     sqH=side[h]["sq"], sqA=side[a]["sq"], stH=side[h]["five"], stA=side[a]["five"])
 
@@ -300,10 +304,10 @@ def main():
             if p: preds[g["id"]] = p                                    # 시작 전까지만 갱신 → 시작 후에는 고정
         if g["id"] in preds and g["st"] == 3:
             preds[g["id"]].update(res=[g["hs"], g["as_"]])
-            for k in ("sqH", "sqA", "stH", "stA"): preds[g["id"]].pop(k, None)
+            for k in ("sqH", "sqA", "stH", "stA", "x"): preds[g["id"]].pop(k, None)
         if soon and (g["st"] < 3 or g["id"] in preds):
             rows.append(dict(id=g["id"], d=str(g["d"]), t=g["t"].isoformat(), tbd=g["tbd"], h=g["h"], a=g["a"], st=g["st"], hs=g["hs"], as_=g["as_"],
-                             neutral=g["neutral"], p=preds.get(g["id"]), c=context(games, g)))
+                             neutral=g["neutral"], note=g["note"], p=preds.get(g["id"]), c=context(games, g)))
     save("data/preds.json", preds)
     if M.unknown: print("명단에서 찾지 못한 선수:", sorted(set(M.unknown)))
     gm = {g["id"]: g for g in games}
